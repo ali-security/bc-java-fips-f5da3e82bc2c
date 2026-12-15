@@ -77,7 +77,25 @@ public class CMSAuthenticatedData
     {
         this.contentInfo = contentInfo;
 
-        AuthenticatedData authData = AuthenticatedData.getInstance(contentInfo.getContent());
+        AuthenticatedData authData;
+        try
+        {
+            authData = AuthenticatedData.getInstance(contentInfo.getContent());
+        }
+        catch (IllegalArgumentException e)
+        {
+            // newer bcutil-fips releases reject the digestAlgorithm/authAttrs mismatch while parsing
+            throw new CMSException("Malformed content.", e);
+        }
+
+        // RFC 5652 sec 9.1: digestAlgorithm and authAttrs are set together. Which of the two decides
+        // whether the MAC covers the content or DER(authAttrs) must not be ambiguous, otherwise
+        // authAttrs could be returned as authenticated when the MAC never covered them.
+        if ((authData.getDigestAlgorithm() != null) != (authData.getAuthAttrs() != null))
+        {
+            throw new CMSException("Malformed content.",
+                new IllegalArgumentException("digestAlgorithm and authAttrs must be set together"));
+        }
 
         if (authData.getOriginatorInfo() != null)
         {
